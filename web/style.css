@@ -192,12 +192,14 @@ code {
 
 /* Attribution for slides with no text on screen (captionless image,
    PDF page, or image-only grid) -- see standaloneAuthor() in app.js.
-   Pinned to the screen's corner, not the image's, since object-fit:
-   contain letterboxes each image differently. Shrink-wraps to the name. */
+   Pinned flush to the screen's edge, not the image's, since object-fit:
+   contain letterboxes each image differently. Which edge comes from
+   KIOSK_AUTHOR_POSITION via an .author-pos-* class (set in app.js);
+   bottom-left without one. Shrink-wraps to the name. */
 #author-badge {
   position: absolute;
-  left: 2vw;
-  bottom: 2vw;
+  left: 0;
+  bottom: 0;
   background: #000;
   color: #fff;
   padding: 0.35em 0.7em;
@@ -215,3 +217,10 @@ code {
 #author-badge.visible {
   opacity: 1;
 }
+
+#author-badge.author-pos-bottom-left   { top: auto; bottom: 0; left: 0;   right: auto; transform: none; }
+#author-badge.author-pos-bottom-center { top: auto; bottom: 0; left: 50%; right: auto; transform: translateX(-50%); }
+#author-badge.author-pos-bottom-right  { top: auto; bottom: 0; left: auto; right: 0;   transform: none; }
+#author-badge.author-pos-top-left      { top: 0; bottom: auto; left: 0;   right: auto; transform: none; }
+#author-badge.author-pos-top-center    { top: 0; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); }
+#author-badge.author-pos-top-right     { top: 0; bottom: auto; left: auto; right: 0;   transform: none; }

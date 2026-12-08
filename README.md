@@ -207,7 +207,8 @@ bin/serve.sh
   `org.freedesktop.NetworkManager.network-control` should read `yes`. If this was ever
   set up with a non-default user, test the actual timer-fired path once rather than
   trusting it: `nmcli device disconnect wlan0 && systemctl --user start
-  kiosk-wifi-watchdog.service`, then confirm it reconnects. Occasional brief wlan0
+  kiosk-wifi-watchdog.service`, then confirm it reconnects. (Confirmed working on a
+  real drop on 2026-12-08 with the image's first-boot user: reconnected in ~5s.) Occasional brief wlan0
   re-associate/scan blips in `journalctl -u NetworkManager` that resolve within a
   couple of seconds on their own are normal (routine WPA rekeying/AP housekeeping) and
   not something to chase -- only a `link timed out` / repeated `Activation: failed`
@@ -243,6 +244,23 @@ bin/serve.sh
   hang/GPU crash that leaves the process alive but unresponsive, which nothing here
   currently detects or recovers from automatically; see that script's own header
   comment for the known `--disable-gpu`/GLES2 angle on this.
+- **A "Wi-Fi Network Authentication Required" dialog covers the slideshow**: when a
+  WiFi reconnect fails its handshake, NetworkManager asks a password helper for the key,
+  and on Raspberry Pi OS's desktop that helper is the taskbar's WiFi plugin (`netman` in
+  `lxpanel-pi`, which has nm-applet's password code built in; there's no separate
+  `nm-applet` process). The dialog then sits there until someone clicks it, even though
+  WiFi usually recovers within seconds. Fix: remove the plugin from a per-user copy of
+  the panel config. First confirm NetworkManager stores the password itself, or WiFi
+  could stop reconnecting without the plugin:
+  ```
+  nmcli -g 802-11-wireless-security.psk-flags connection show <ssid>   # must be 0
+  grep -n -B1 -A3 netman /etc/xdg/lxpanel-pi/panels/panel              # find the Plugin { } block
+  mkdir -p ~/.config/lxpanel-pi/panels
+  cp /etc/xdg/lxpanel-pi/panels/panel ~/.config/lxpanel-pi/panels/
+  sed -i '<first>,<last>d' ~/.config/lxpanel-pi/panels/panel           # delete that block
+  ```
+  Takes effect on the next login or reboot. Undo by deleting the copy. Side effect: no
+  WiFi icon in the taskbar; use `nmcli` instead.
 
 ## Repo layout
 

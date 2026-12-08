@@ -16,7 +16,8 @@ class LoadConfigKioskDirTests(unittest.TestCase):
     def setUp(self):
         self._saved_env = dict(os.environ)
         for key in ("KIOSK_SLACK_TOKEN", "KIOSK_SLACK_CHANNEL", "KIOSK_DIR", "KIOSK_MAX_IMAGES",
-                    "KIOSK_MAX_ATTACHMENT_MB", "KIOSK_SHOW_AUTHOR"):
+                    "KIOSK_MAX_ATTACHMENT_MB", "KIOSK_SHOW_AUTHOR", "KIOSK_AUTHOR_POSITION",
+                    "KIOSK_AUTHOR_PREFIX"):
             os.environ.pop(key, None)
         os.environ["KIOSK_SLACK_TOKEN"] = "xoxb-test"
         os.environ["KIOSK_SLACK_CHANNEL"] = "C1"
@@ -72,6 +73,46 @@ class LoadConfigKioskDirTests(unittest.TestCase):
                 os.environ["KIOSK_SHOW_AUTHOR"] = value
                 self.assertFalse(refresh.load_config(["refresh.py"]).show_author)
 
+    def test_author_position_defaults_to_bottom_left(self):
+        self.assertEqual(refresh.load_config(["refresh.py"]).author_position, "bottom-left")
+
+    def test_author_position_accepts_each_value(self):
+        for value in ("bottom-left", "bottom-center", "bottom-right", "top-left", "top-center", "top-right"):
+            with self.subTest(value=value):
+                os.environ["KIOSK_AUTHOR_POSITION"] = value
+                self.assertEqual(refresh.load_config(["refresh.py"]).author_position, value)
+
+    def test_author_position_ignores_case_whitespace_and_centre_spelling(self):
+        for raw, expected in ((" Top-Right ", "top-right"), ("bottom-centre", "bottom-center"),
+                              ("TOP-CENTRE", "top-center")):
+            with self.subTest(raw=raw):
+                os.environ["KIOSK_AUTHOR_POSITION"] = raw
+                self.assertEqual(refresh.load_config(["refresh.py"]).author_position, expected)
+
+    def test_unknown_author_position_falls_back_with_a_warning(self):
+        os.environ["KIOSK_AUTHOR_POSITION"] = "middle"
+        with self.assertLogs(refresh.log, level="WARNING"):
+            self.assertEqual(refresh.load_config(["refresh.py"]).author_position, "bottom-left")
+
+    def test_author_prefix_defaults_to_em_dash(self):
+        self.assertEqual(refresh.load_config(["refresh.py"]).author_prefix, "—")
+
+    def test_empty_author_prefix_means_none(self):
+        os.environ["KIOSK_AUTHOR_PREFIX"] = ""
+        self.assertEqual(refresh.load_config(["refresh.py"]).author_prefix, "")
+
+    def test_author_prefix_is_stripped_and_kept_literally(self):
+        os.environ["KIOSK_AUTHOR_PREFIX"] = "  📷 "
+        self.assertEqual(refresh.load_config(["refresh.py"]).author_prefix, "📷")
+
+    def test_author_prefix_converts_slack_shortcodes(self):
+        os.environ["KIOSK_AUTHOR_PREFIX"] = ":camera:"
+        self.assertEqual(refresh.load_config(["refresh.py"]).author_prefix, "📷")
+
+    def test_unknown_shortcode_prefix_stays_literal(self):
+        os.environ["KIOSK_AUTHOR_PREFIX"] = ":not_an_emoji:"
+        self.assertEqual(refresh.load_config(["refresh.py"]).author_prefix, ":not_an_emoji:")
+
 
 def _attachment_entry(text="", local_files=None, ts="100.1"):
     return {
@@ -88,6 +129,17 @@ class BuildManifestTests(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.tmp_dir, ignore_errors=True)
+
+    def test_manifest_carries_author_settings_with_defaults(self):
+        manifest = refresh.build_manifest([], {}, self.kiosk_dir, 8, 30)
+        self.assertEqual(manifest["author_position"], "bottom-left")
+        self.assertEqual(manifest["author_prefix"], "—")
+
+    def test_manifest_carries_given_author_settings(self):
+        manifest = refresh.build_manifest([], {}, self.kiosk_dir, 8, 30,
+                                          author_position="top-right", author_prefix="")
+        self.assertEqual(manifest["author_position"], "top-right")
+        self.assertEqual(manifest["author_prefix"], "")
 
     def test_image_with_caption_includes_caption_field(self):
         image_path = self.kiosk_dir / "source" / "slack-100.1.png"
@@ -389,6 +441,12 @@ class BuildAndWriteManifestTests(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.tmp_dir, ignore_errors=True)
+
+    def test_written_manifest_uses_config_author_settings(self):
+        self.cfg.author_position = "top-center"
+        self.cfg.author_prefix = "📷"
+        manifest = refresh.build_and_write_manifest(self.cfg, {})
+        self.assertEqual((manifest["author_position"], manifest["author_prefix"]), ("top-center", "📷"))
 
     def test_writes_manifest_json_for_a_text_entry(self):
         state = {"100.1": {"ts": "100.1", "kind": "text", "text": "Pizza!", "author": "Jane",

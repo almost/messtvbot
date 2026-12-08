@@ -42,9 +42,15 @@
   // A takeover whose image failed to load: the full rotation is shown
   // instead, rather than one stale slide for the rest of the takeover.
   let brokenTakeoverTs = null;
-  // The item currently on screen (as JSON), so a one-item list -- always the
-  // case during a takeover -- isn't re-shown with a fade every slide.
+  // The item currently on screen (see slideKey), so a one-item list -- always
+  // the case during a takeover -- isn't re-shown with a fade every slide.
   let shownKey = null;
+
+  // What's drawn for an item: the item plus the author prefix, so a prefix
+  // change still redraws a one-item list (one live post, or a ?ts= review).
+  function slideKey(item) {
+    return JSON.stringify([authorPrefix, item]);
+  }
 
   function cacheBustedUrl(src) {
     // Prevent the browser from serving a stale cached image after a
@@ -181,7 +187,7 @@
         if (item.author) {
           const authorP = document.createElement("p");
           authorP.className = "grid-cell-author";
-          authorP.textContent = "— " + item.author;
+          authorP.textContent = formatAuthor(item.author);
           authorP.style.fontSize = Math.max(1, gridTextFontSizeVw(region.text || "", cols) * 0.35) + "vw";
           cell.appendChild(authorP);
         }
@@ -209,7 +215,24 @@
     return true;
   }
 
-  // Author to show in the bottom-left badge, or null. Only slides with no
+  // Display settings from the manifest (KIOSK_AUTHOR_PREFIX /
+  // KIOSK_AUTHOR_POSITION). The defaults match a manifest written before
+  // these existed. "" is a valid prefix (none), hence ?? rather than ||.
+  let authorPrefix = "—";
+
+  // Every author name on screen goes through this -- never hard-code the dash.
+  function formatAuthor(name) {
+    return authorPrefix ? authorPrefix + " " + name : name;
+  }
+
+  function applyAuthorPosition(position) {
+    for (const cls of [...authorBadge.classList]) {
+      if (cls.startsWith("author-pos-")) authorBadge.classList.remove(cls);
+    }
+    authorBadge.classList.add("author-pos-" + position);
+  }
+
+  // Author to show in the corner/edge badge, or null. Only slides with no
   // text on screen get one -- anything with text (a text slide, a caption,
   // a grid's caption cell) already shows "— author" alongside that text.
   function standaloneAuthor(item) {
@@ -223,7 +246,7 @@
   }
 
   function setAuthorBadge(author) {
-    authorBadge.textContent = author ? "— " + author : "";
+    authorBadge.textContent = author ? formatAuthor(author) : "";
     authorBadge.classList.toggle("visible", Boolean(author));
   }
 
@@ -241,7 +264,7 @@
     if (item.kind === "text") {
       const text = item.text || "";
       textMessage.innerHTML = slackMrkdwnToHtml(text);
-      textAuthor.textContent = item.author ? "— " + item.author : "";
+      textAuthor.textContent = item.author ? formatAuthor(item.author) : "";
       const messageVw = textFontSizeVw(text);
       textMessage.style.fontSize = messageVw + "vw";
       textAuthor.style.fontSize = Math.max(1.2, messageVw * 0.35) + "vw";
@@ -255,7 +278,7 @@
       hideVideoLayer();
       setAuthorBadge(standaloneAuthor(item));
       currentIndex = index;
-      shownKey = JSON.stringify(item);
+      shownKey = slideKey(item);
       return;
     }
 
@@ -279,7 +302,7 @@
       hideVideoLayer();
       setAuthorBadge(standaloneAuthor(item));
       currentIndex = index;
-      shownKey = JSON.stringify(item);
+      shownKey = slideKey(item);
       return;
     }
 
@@ -298,7 +321,7 @@
       if (item.caption) {
         imageCaptionText.innerHTML = slackMrkdwnToHtml(item.caption);
         imageCaptionText.style.fontSize = captionFontSizeVw(item.caption) + "vw";
-        imageCaptionAuthor.textContent = item.author ? "— " + item.author : "";
+        imageCaptionAuthor.textContent = item.author ? formatAuthor(item.author) : "";
         stage.classList.add("split");
         imageCaption.classList.add("visible");
         shrinkFontToFit(imageCaptionText, imageCaption, 2);
@@ -308,7 +331,7 @@
       }
       setAuthorBadge(standaloneAuthor(item));
       currentIndex = index;
-      shownKey = JSON.stringify(item);
+      shownKey = slideKey(item);
       return;
     }
 
@@ -327,7 +350,7 @@
       if (item.caption) {
         imageCaptionText.innerHTML = slackMrkdwnToHtml(item.caption);
         imageCaptionText.style.fontSize = captionFontSizeVw(item.caption) + "vw";
-        imageCaptionAuthor.textContent = item.author ? "— " + item.author : "";
+        imageCaptionAuthor.textContent = item.author ? formatAuthor(item.author) : "";
         stage.classList.add("split");
         imageCaption.classList.add("visible");
         shrinkFontToFit(imageCaptionText, imageCaption, 2);
@@ -338,7 +361,7 @@
       setAuthorBadge(standaloneAuthor(item));
       [frontLayer, backLayer] = [backLayer, frontLayer];
       currentIndex = index;
-      shownKey = JSON.stringify(item);
+      shownKey = slideKey(item);
     } catch (err) {
       // Broken/missing image: skip it and try the next one shortly.
       // advance() computes the next slide from currentIndex -- without
@@ -364,7 +387,7 @@
   function advance() {
     if (items.length === 0) return;
     const next = (currentIndex + 1) % items.length;
-    if (items.length === 1 && JSON.stringify(items[0]) === shownKey) {
+    if (items.length === 1 && slideKey(items[0]) === shownKey) {
       // Already showing the only slide: nothing to transition to.
       currentIndex = 0;
       scheduleNext();
@@ -396,6 +419,8 @@
     lastManifest = manifest;
     slideMs = (manifest.slide_seconds || DEFAULT_SLIDE_MS / 1000) * 1000;
     window.__kiosk_poll_seconds = manifest.poll_seconds || DEFAULT_POLL_MS / 1000;
+    authorPrefix = manifest.author_prefix ?? "—";
+    applyAuthorPosition(manifest.author_position || "bottom-left");
     const allItems = Array.isArray(manifest.items) ? manifest.items : [];
     // In review mode, scope the whole slideshow (cycling included) down to
     // just this post's item(s) -- a multi-page PDF still cycles its pages,
