@@ -705,7 +705,7 @@ class SlackAPI(Protocol):
     def channel_name(self, channel_id: str) -> str: ...
     def download(self, url: str, dest_path: Path) -> None: ...
     def post_message(self, channel: str, text: str, thread_ts: str | None = None,
-                     reply_broadcast: bool = False, blocks: list[dict] | None = None) -> None: ...
+                     reply_broadcast: bool = False, blocks: list[dict] | None = None) -> str | None: ...
     def auth_test(self) -> str: ...
     def workspace_url(self) -> str: ...
 
@@ -801,7 +801,8 @@ class SlackWebAPI:
         Path(dest_path).write_bytes(data)
 
     def post_message(self, channel: str, text: str, thread_ts: str | None = None,
-                     reply_broadcast: bool = False, blocks: list[dict] | None = None) -> None:
+                     reply_broadcast: bool = False, blocks: list[dict] | None = None) -> str | None:
+        """Post a message and return its ts (None if Slack gave none)."""
         params = {"channel": channel, "text": text}
         if thread_ts:
             params["thread_ts"] = thread_ts
@@ -809,7 +810,7 @@ class SlackWebAPI:
                 params["reply_broadcast"] = "true"
         if blocks is not None:
             params["blocks"] = json.dumps(blocks)
-        self._call("chat.postMessage", params)
+        return self._call("chat.postMessage", params).get("ts")
 
     def auth_test(self) -> str:
         payload = self._call("auth.test", {})
