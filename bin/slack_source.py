@@ -515,6 +515,7 @@ def build_help_text(cfg: SlackConfig, posted_at_dt: datetime) -> str:
         f"To remove at a different time: reply `remove now` or, for example, "
         f"`remove {example_remove_at:%-d %b}`, `remove tomorrow`, etc.\n\n"
         "To see what's on the display now: send `list` as a new message.\n\n"
+        "To design a slide with text, pictures and QR codes: send `new slide` as a new message.\n\n"
         "For a live event: post one image with the text `take over` (or "
         "`take over for 2 hours`, `take over until 10pm`) to show only that image, "
         "for 1 hour by default. A new takeover replaces the current one.\n\n"
